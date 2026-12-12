@@ -90,7 +90,7 @@ func newAgentTrustCmd() *cobra.Command {
 	}
 	provision.Flags().StringVar(&scope, "scope", "", "Scope UUID")
 	provision.Flags().StringVar(&role, "role", "", "Role: controller, auditor, approver, billing_observer, or delivery_observer")
-	root.AddCommand(provision, newPayProofCheckoutCmd(), newPayProofAgentRunCmd())
+	root.AddCommand(provision, newPayProofCheckoutCmd(), newPayProofAgentRunCmd(), newAgentAuditCmd(), newAgentCredentialCmd())
 	return root
 }
 

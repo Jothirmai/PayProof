@@ -2,7 +2,9 @@ package httpapi
 
 import (
 	"context"
+	"crypto/ed25519"
 	"crypto/hmac"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -121,6 +123,28 @@ func TestPayProofGuardedCheckoutPostgres(t *testing.T) {
 	audit, err := localTools.Audit(ctx, p, intent.SessionID)
 	if err != nil || len(audit) != 4 || audit[1].Reference == nil {
 		t.Fatalf("missing authorization reference: %+v %v", audit, err)
+	}
+	auditor := auth.Principal{Scope: scope, ID: uuid.New(), Role: auth.Auditor}
+	sessionTestPrincipal(t, pool, scope, auditor.ID, auth.Auditor)
+	evidence, err := agent.ExportAudit(ctx, pool, auditor, intent.SessionID)
+	if err != nil || len(evidence.Events) != 1 || len(evidence.Tools) != 4 {
+		t.Fatalf("invalid auditor export: %v", err)
+	}
+	public, private, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	anchor, err := agent.SealAudit(evidence, private, time.Now())
+	if err != nil || agent.VerifyAudit(evidence, anchor, public) != nil {
+		t.Fatalf("could not verify checkpoint against PostgreSQL export: %v", err)
+	}
+	if _, err := agent.ExportAudit(ctx, pool, p, intent.SessionID); !errors.Is(err, agent.ErrForbidden) {
+		t.Fatalf("controller exported auditor evidence: %v", err)
+	}
+	outsiderAudit := auth.Principal{Scope: uuid.New(), ID: uuid.New(), Role: auth.Auditor}
+	sessionTestPrincipal(t, pool, outsiderAudit.Scope, outsiderAudit.ID, auth.Auditor)
+	if _, err := agent.ExportAudit(ctx, pool, outsiderAudit, intent.SessionID); !errors.Is(err, agent.ErrNotFound) {
+		t.Fatalf("foreign auditor saw checkout evidence: %v", err)
 	}
 	grant, err := payments.Get(ctx, p, *audit[1].Reference)
 	if err != nil || grant.GrantID == nil {

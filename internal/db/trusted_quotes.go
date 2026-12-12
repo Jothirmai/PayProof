@@ -110,8 +110,12 @@ func (d *DB) SelectSandboxCardFixture(ctx context.Context, purchase, fixture str
 		if err := lockSandboxFixturePurchase(tx, purchase); err != nil {
 			return err
 		}
-		if err := rejectPayProofCheckout(tx, purchase); err != nil {
-			return err
+		// An owner may choose the Stripe available-balance card for a scoped
+		// sandbox purchase before create. The grant still gates every send.
+		if fixture != "available_balance" {
+			if err := rejectPayProofCheckout(tx, purchase); err != nil {
+				return err
+			}
 		}
 		var id string
 		row := tx.Raw(`SELECT p.id FROM purchases p JOIN approved_quotes q ON q.purchase_id=p.id

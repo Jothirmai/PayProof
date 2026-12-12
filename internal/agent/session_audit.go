@@ -67,8 +67,17 @@ func appendSessionEvent(ctx context.Context, tx *sql.Tx, p auth.Principal, sessi
 	return err
 }
 
+type auditQuery interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}
+
 func (store Sessions) Audit(ctx context.Context, p auth.Principal, id uuid.UUID) ([]SessionEvent, error) {
-	rows, err := store.DB.QueryContext(ctx, `
+	return readSessionAudit(ctx, store.DB, p, id)
+}
+
+func readSessionAudit(ctx context.Context, db auditQuery, p auth.Principal, id uuid.UUID) ([]SessionEvent, error) {
+	rows, err := db.QueryContext(ctx, `
 		SELECT s.id, s.agent_id, s.expires_at, s.controller_id, s.created_at, s.ended_at, s.terminal_state,
 		       e.sequence, e.actor_id, e.event_type, e.observed_at, e.previous_hash, e.hash
 		FROM at_sessions s LEFT JOIN at_session_audit e

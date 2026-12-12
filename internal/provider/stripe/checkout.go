@@ -118,6 +118,8 @@ func SandboxCardPaymentMethod(fixture string) string {
 		return "pm_card_refundFail"
 	case "appeal":
 		return "pm_card_createDisputeProductNotReceived"
+	case "available_balance":
+		return "pm_card_bypassPending"
 	default:
 		return ""
 	}

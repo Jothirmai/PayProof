@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -150,6 +151,44 @@ func TestAgentTrustSessionLifecyclePostgres(t *testing.T) {
 	expect(call(http.MethodPost, path+"/"+s.ID.String()+"/revoke", controllerToken, "", ""), http.StatusConflict)
 	sessionTestExec(t, database, `UPDATE at_principals SET disabled_at=clock_timestamp() WHERE scope_id=$1 AND id=$2`, scope, controller)
 	expect(call(http.MethodGet, sessionPath, controllerToken, "", ""), http.StatusUnauthorized)
+}
+
+func TestPrincipalCredentialRotationPostgres(t *testing.T) {
+	database := sessionTestDatabase(t)
+	scope, principal := uuid.New(), uuid.New()
+	original := sessionTestPrincipal(t, database, scope, principal, auth.Controller)
+	newScope, newID := uuid.New(), uuid.New()
+	replacement := hex.EncodeToString(append(newScope[:], newID[:]...))
+	replaced, err := auth.TokenDigest(replacement)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	sessionTestExec(t, database, `UPDATE at_principals SET token_digest=$1 WHERE scope_id=$2 AND id=$3`, replaced[:], scope, principal)
+	if _, err := auth.Authenticate(ctx, database, "Bearer "+original); !errors.Is(err, auth.ErrUnauthenticated) {
+		t.Fatalf("retired token still authenticates: %v", err)
+	}
+	current, err := auth.Authenticate(ctx, database, "Bearer "+replacement)
+	if err != nil || current.Scope != scope || current.ID != principal || current.Role != auth.Controller {
+		t.Fatalf("rotation changed the principal identity: %+v %v", current, err)
+	}
+	retired, err := auth.TokenDigest(original)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.ExecContext(ctx, `INSERT INTO at_principals(scope_id,id,role,token_digest) VALUES($1,$2,'controller',$3)`, newScope, newID, retired[:]); err == nil {
+		t.Fatal("retired token was reissued to a different principal")
+	}
+	if _, err := database.ExecContext(ctx, `UPDATE at_principals SET token_digest=$1 WHERE scope_id=$2 AND id=$3`, retired[:], scope, principal); err == nil {
+		t.Fatal("retired token was restored after rotation")
+	}
+	if _, err := auth.Authenticate(ctx, database, "Bearer "+replacement); err != nil {
+		t.Fatalf("failed rotation changed surviving credential: %v", err)
+	}
+	sessionTestExec(t, database, `UPDATE at_principals SET disabled_at=clock_timestamp() WHERE scope_id=$1 AND id=$2`, scope, principal)
+	if _, err := auth.Authenticate(ctx, database, "Bearer "+replacement); !errors.Is(err, auth.ErrUnauthenticated) {
+		t.Fatalf("revoked credential still authenticates: %v", err)
+	}
 }
 
 func sessionTestDatabase(t *testing.T) *sql.DB {

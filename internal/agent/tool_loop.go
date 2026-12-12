@@ -210,15 +210,19 @@ type VerifiedToolEvent struct {
 }
 
 func (loop ToolLoop) Audit(ctx context.Context, p auth.Principal, session uuid.UUID) ([]VerifiedToolEvent, error) {
+	return readToolAudit(ctx, loop.DB, p, session)
+}
+
+func readToolAudit(ctx context.Context, db auditQuery, p auth.Principal, session uuid.UUID) ([]VerifiedToolEvent, error) {
 	var visible bool
-	if err := loop.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM at_sessions
+	if err := db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM at_sessions
 		WHERE scope_id=$1 AND id=$2 AND (controller_id=$3 OR $4))`, p.Scope, session, p.ID, p.Role == auth.Auditor).Scan(&visible); err != nil {
 		return nil, err
 	}
 	if !visible {
 		return nil, ErrNotFound
 	}
-	rows, err := loop.DB.QueryContext(ctx, `SELECT t.run_id,t.sequence,t.call_id,t.tool_name,t.phase,t.status,t.evidence_ref,
+	rows, err := db.QueryContext(ctx, `SELECT t.run_id,t.sequence,t.call_id,t.tool_name,t.phase,t.status,t.evidence_ref,
 		t.observed_at,t.argument_digest,t.previous_hash,t.hash,r.model_origin,s.controller_id FROM at_tool_audit t
 		JOIN at_model_runs r ON r.scope_id=t.scope_id AND r.session_id=t.session_id AND r.id=t.run_id
 		JOIN at_sessions s ON s.scope_id=t.scope_id AND s.id=t.session_id

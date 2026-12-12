@@ -128,7 +128,7 @@ func newMerchantOperatorCmd() *cobra.Command {
 		return database.SelectSandboxCardFixture(cmd.Context(), cardPurchase, cardFixture)
 	}}
 	sandboxCard.Flags().StringVar(&cardPurchase, "purchase", "", "Approved sandbox purchase UUID")
-	sandboxCard.Flags().StringVar(&cardFixture, "fixture", "", "decline, pending_refund, late_refund, or appeal")
+	sandboxCard.Flags().StringVar(&cardFixture, "fixture", "", "decline, pending_refund, late_refund, appeal, or available_balance")
 	_ = sandboxCard.MarkFlagRequired("purchase")
 	_ = sandboxCard.MarkFlagRequired("fixture")
 	var externalPurchase string
