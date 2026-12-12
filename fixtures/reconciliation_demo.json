@@ -1,0 +1,29 @@
+{
+  "purchase_id": "purchase_001",
+  "as_of": "2026-11-19T12:00:00Z",
+  "approval": {
+    "max_total": 3000,
+    "currency": "usd",
+    "single_use": true,
+    "expected_units": 1,
+    "revoke_on_full_refund": true
+  },
+  "provider": {
+    "state": "succeeded",
+    "charges": [{"id": "simulated_charge", "order_id": "order_001", "currency": "usd", "amount": 2500}],
+    "refunded": 0
+  },
+  "ledger": {
+    "order_id": "order_001",
+    "currency": "usd",
+    "captured": 2500,
+    "refunded": 0,
+    "state": "succeeded",
+    "deadline": "2026-11-19T11:55:00Z"
+  },
+  "delivery": {
+    "units": 1,
+    "entitlement_active": true,
+    "deadline": "2026-11-19T11:55:00Z"
+  }
+}

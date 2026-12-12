@@ -1,0 +1,108 @@
+name: PayProof CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  local-verification:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: intentguard
+          POSTGRES_PASSWORD: intentguard
+          POSTGRES_DB: intentguard
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go build ./...
+      - run: go vet ./...
+      - run: go test ./...
+      - run: go test -race ./...
+      - run: go run ./cmd/intentguard explore --seed 42
+      - run: go run ./examples/claude_agent
+      - run: go run ./cmd/intentguard reconcile --evidence fixtures/reconciliation_demo.json
+      - name: PostgreSQL checkout, authorization and evidence tests
+        run: go test -race -count=1 -run Postgres ./internal/db ./internal/httpapi
+        env:
+          INTENTGUARD_QUEUE_TEST: '1'
+          INTENTGUARD_WORKER_ARTIFACT_DIR: ${{ github.workspace }}/out/worker-counterexamples
+          INTENTGUARD_DB_DSN: host=localhost port=5432 user=intentguard password=intentguard dbname=intentguard sslmode=disable
+      - name: Replay PostgreSQL counterexample and run generated regression
+        env:
+          INTENTGUARD_QUEUE_TEST: '1'
+          INTENTGUARD_DB_DSN: host=localhost port=5432 user=intentguard password=intentguard dbname=intentguard sslmode=disable
+        run: |
+          INTENTGUARD_WORKER_REPLAY="$PWD/out/worker-counterexamples/worker-negative-control.json" go test -count=1 -run '^TestWorkerCounterexamplePostgres$' ./internal/db
+          cp out/worker-counterexamples/worker-negative-control_test.go.txt internal/db/zz_ci_worker_regression_test.go
+          trap 'rm -f internal/db/zz_ci_worker_regression_test.go internal/db/zz_ci_compensation_regression_test.go' EXIT
+          go test -count=1 -run '^TestGeneratedWorkerCounterexamplePostgres$' ./internal/db
+          INTENTGUARD_COMPENSATION_REPLAY="$PWD/out/worker-counterexamples/compensation-negative-control.json" go test -count=1 -run '^TestCompensationCounterexamplePostgres$' ./internal/db
+          cp out/worker-counterexamples/compensation-negative-control_test.go.txt internal/db/zz_ci_compensation_regression_test.go
+          go test -count=1 -run '^TestGeneratedCompensationCounterexamplePostgres$' ./internal/db
+      - name: Upload PostgreSQL counterexamples
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: worker-counterexamples
+          path: out/worker-counterexamples/
+          if-no-files-found: ignore
+      - name: Merchant and worker process recovery
+        run: go test -count=1 -v ./tests/processrecovery
+        env:
+          INTENTGUARD_PROCESS_RECOVERY: '1'
+          INTENTGUARD_DB_DSN: host=localhost port=5432 user=intentguard password=intentguard dbname=intentguard sslmode=disable
+      - name: Full local PostgreSQL regression suite
+        shell: bash
+        env:
+          INTENTGUARD_QUEUE_TEST: '1'
+          INTENTGUARD_PROCESS_RECOVERY: '1'
+          INTENTGUARD_DB_DSN: host=localhost port=5432 user=intentguard password=intentguard dbname=intentguard sslmode=disable
+          GOFLAGS: '-race'
+          GORACE: 'atexit_sleep_ms=0'
+        run: |
+          set -eo pipefail
+          mkdir -p out/m3-gate
+          go mod verify
+          go test -json -p 1 -count=1 ./... | tee out/m3-gate/go-test.jsonl
+      - name: Seeded model reproduction and reports
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p out/verification
+          go build -o out/verification/payproof ./cmd/intentguard
+          out/verification/payproof evaluate --seed 42 --control-trials 1000 > out/verification/evaluation.json
+          witness=out/verification/duplicate.json
+          result=out/verification/run.json
+          if out/verification/payproof explore --scenario duplicate-fulfillment --simulate-duplicate-receipt --out "$witness" --report-out "$result"; then
+            echo 'Expected the fixture mutant to fail'; exit 1
+          fi
+          test -s "$witness" && test -s "$result"
+          generated=out/verification/duplicate_regression_test.go
+          out/verification/payproof regression generate --artifact "$witness" --out "$generated"
+          go test -count=1 "$generated"
+          if PAYPROOF_REGRESSION_MUTANT=1 go test -count=1 "$generated"; then
+            echo 'Expected the generated test to reject the mutant'; exit 1
+          fi
+          out/verification/payproof report --input "$result" --format html --out out/verification/report.html
+          out/verification/payproof report --input "$result" --format sarif --out out/verification/report.sarif
+      - uses: actions/upload-artifact@v4
+        with:
+          name: local-verification-evidence
+          path: |
+            out/verification/*.json
+            out/verification/*.html
+            out/verification/*.sarif
+            out/verification/*_test.go

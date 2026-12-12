@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>PayProof Dashboard</title>
+  <link rel="stylesheet" href="dashboard.css">
+  <script src="dashboard.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <div class="shell">
+    <aside class="sidebar">
+      <a class="brand" href="#overview" aria-label="PayProof overview"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><span>PayProof</span></a>
+      <nav aria-label="Dashboard">
+        <a href="#overview" data-page="overview"><span class="nav-icon" data-icon="grid"></span>Overview</a>
+        <a href="#decisions" data-page="decisions"><span class="nav-icon" data-icon="shield"></span>Policy decisions</a>
+        <a href="#trace" data-page="trace"><span class="nav-icon" data-icon="trace"></span>Trace explorer</a>
+        <a href="#reconciliation" data-page="reconciliation"><span class="nav-icon" data-icon="balance"></span>Reconciliation</a>
+        <a href="#verification" data-page="verification"><span class="nav-icon" data-icon="pulse"></span>Verification</a>
+      </nav>
+      <button class="workspace-tile" id="workspace" type="button"><span class="workspace-icon" data-icon="workspace"></span><span><strong id="workspace-name">Demo workspace</strong><small id="workspace-description">Local fixture data</small></span><span class="nav-arrow" data-icon="chevron"></span></button>
+    </aside>
+    <div class="page">
+      <header class="topbar">
+        <span class="topbar-label"><span>Workspace</span><span aria-hidden="true">/</span><strong id="breadcrumb">Overview</strong></span>
+        <div class="topbar-actions"><span class="environment" id="environment"><i></i>Demo mode</span><button id="refresh" class="button icon-button" type="button" aria-label="Refresh workspace" title="Refresh workspace" data-icon="refresh"></button></div>
+      </header>
+      <main id="main" tabindex="-1">
+        <div class="page-heading">
+          <div><h1 id="title">Payments overview</h1><p id="description">Monitor policy decisions, payment evidence, and verification results.</p></div>
+          <div id="page-actions" class="actions"></div>
+        </div>
+        <p class="status-message" id="status" role="status" hidden></p>
+        <div id="view" aria-live="polite" aria-busy="true"><p class="empty">Loading workspace…</p></div>
+      </main>
+    </div>
+  </div>
+  <dialog id="connect">
+    <form id="connect-form">
+      <div class="dialog-heading"><h2>Connect a workspace</h2><button class="button icon-button" type="button" id="close-connect" aria-label="Close" data-icon="close"></button></div>
+      <p>Use a scoped PayProof developer token to read workspace decisions. The token stays in this page’s memory.</p>
+      <label for="token">Developer token</label><input type="password" id="token" required autocomplete="off" spellcheck="false" placeholder="Enter token">
+      <p id="connect-error" class="message-error" role="alert" hidden></p>
+      <div class="actions"><button type="button" class="button" id="use-demo">Use demo data</button><button type="submit" class="button primary" id="connect-submit">Connect</button></div>
+    </form>
+  </dialog>
+</body>
+</html>

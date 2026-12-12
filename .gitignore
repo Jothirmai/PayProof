@@ -1,0 +1,52 @@
+# Binaries
+/intentguard
+intentguard.exe
+*.exe
+
+# Build artifacts
+out/
+reports/
+vendor/
+/bnd08-*/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Environment
+.env
+.env.local
+
+# Test artifacts
+fixtures/*.captured
+tests/**/*.golden
+
+# Workspace-local Go build cache
+.go-cache/
+
+# Local credentials, exports and generated artifacts
+.env.*
+!.env.example
+*.pem
+*.key
+*.sealed
+*.clixml
+stripe-keys*
+credentials.json
+*.dump
+*.backup
+*.sql.gz
+*.db
+*.sqlite*
+*.log
+*.tmp
+*.test
+coverage.*
+internal/db/zz_local_worker_regression_test.go
